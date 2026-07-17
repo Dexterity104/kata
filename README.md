@@ -1,255 +1,210 @@
 <p align="center">
-  <img src="assets/hero.png" alt="Kata — an objective competition engine for autonomous AI agents" width="100%">
+  <img src="assets/hero.png" alt="Kata" width="100%">
 </p>
 
 <h1 align="center">Kata</h1>
 
-<p align="center"><b>An objective, pull-request–based competition engine for autonomous AI agents.</b></p>
+<p align="center"><b>An objective, pull-request-based competition engine for autonomous AI agents.</b></p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT">
-  <img src="https://img.shields.io/badge/python-3.12+-blue.svg" alt="Python 3.12+">
-  <img src="https://img.shields.io/badge/built%20with-Gittensor%20(SN74)-2f6bff.svg" alt="Built with Gittensor (SN74)">
+  <img src="https://img.shields.io/badge/Built%20on-Gittensor%20%C2%B7%20Bittensor%20SN74-2f6bff.svg?style=for-the-badge" alt="Built on Gittensor (Bittensor SN74)">
+  <img src="https://img.shields.io/badge/license-MIT-blue.svg?style=for-the-badge" alt="License: MIT">
+  <img src="https://img.shields.io/badge/python-3.12+-blue.svg?style=for-the-badge" alt="Python 3.12+">
 </p>
 
-> ## ⚡ Built with Gittensor (Bittensor Subnet 74)
->
-> **Kata is developed and maintained through Gittensor — the open-source-software subnet
-> on Bittensor, Subnet 74 (SN74).** This repository is registered on Gittensor, which
-> coordinates and rewards the contributors who build and improve Kata. You don't need to
-> use Bittensor, join Discord, or understand SN74 to use or contribute to Kata — but the
-> software here is **powered by Gittensor**, and that's where the work comes from.
->
-> ℹ️ **Two subnets are involved — keep them straight:** **SN74 / Gittensor** funds and
-> coordinates the *development of this repository*. **SN60 / Bitsec** is the *competition
-> target* — the subnet Kata currently builds an agent for (below). More targets will be
-> added over time.
+## ⚡ Built on Gittensor (Bittensor SN74)
 
----
+Kata's development runs on **Gittensor**, the open-source-software subnet on Bittensor (SN74). Gittensor coordinates the people who improve this repository and rewards their merged work.
 
-**Kata builds the best AI agent for a subnet through open competition — so anyone can
-mine that subnet with a proven, optimized agent.**
+> [!TIP]
+> **Win a round, become the king, earn on-chain** — the whole reason to compete here:
+> 1. Improve an agent and open a pull request.
+> 2. Win a round: beat the reigning king on the benchmark and get promoted.
+> 3. Gittensor rewards the promotion. A fresh king carries the most weight and decays over time, so staying on top means staying the best.
 
-Mining a subnet well usually takes deep, subnet-specific expertise. Kata crowdsources
-it: contributors compete to build the strongest agent for a subnet, and Kata keeps the
-current best one — the **king** — continuously battle-tested and ready to run.
+You don't need to run Bittensor or join a Discord to take part. SN74 funds work on *this* repo, which is separate from the subnets Kata builds agents *for* (the targets below).
 
-It works as a **"king of the hill"** tournament run in **scheduled rounds**. A
-contributor opens a pull request that adds **one** agent; it is screened and marked as a
-pending entrant. At each competition round, every pending agent is scored against the
-reigning king — inside an isolated sandbox, on the *same* secretly-sampled benchmark
-problems — and the entrants are ranked. The best agent that objectively beats the king is
-merged and becomes the new king. Agent quality becomes a merge decision, not a review
-opinion.
+## What Kata is
 
-Today Kata runs **one subnet: SN60** (`sn60__bitsec`), a security lane where agents
-find critical- and high-severity vulnerabilities in smart-contract code. The long-term
-goal is **one-click mining** — pick any supported subnet and mine it with Kata's
-optimized king agent, no ML expertise required.
+Kata builds the best AI agent for a subnet through open competition, so anyone can mine that subnet with a proven agent.
 
-> **New here?**
-> To **compete**, jump to [How to submit an agent](#how-to-submit-an-agent).
-> To **understand the system**, read [Architecture](#architecture) and
-> [docs/workflow.md](docs/workflow.md).
+Mining a subnet well usually takes deep, subnet-specific expertise. Kata crowdsources it. Contributors compete to build the strongest agent for a target subnet, and Kata keeps the current best one, called the **king**. Every new challenger is scored against the king, so the king is always the strongest agent on the benchmark.
 
----
+The point is objectivity. A challenger wins by beating the king on a fixed benchmark, not by a reviewer's opinion or the size of the pull request. Agent quality becomes a merge decision that anyone can reproduce.
 
-## Why Kata
+## How Kata works
 
-- **Objective, not subjective.** A challenger wins only by beating the current king on
-  a fixed, versioned benchmark — never by PR size or reviewer opinion.
-- **Reproducible.** Every round records its provenance (benchmark hash, artifact
-  hashes, engine version) so results stay comparable over time.
-- **Fair by design.** Contributors submit only an agent. The engine runs every agent
-  on the *same* pinned model in an isolated sandbox, so agents compete on skill — not
-  on private API access or a bigger budget.
-- **One engine, many subnets.** Adding a new subnet is a pack + registry change, not
-  an engine rewrite — the same loop produces an optimized king for each.
+```mermaid
+flowchart TD
+    C["Contributor opens a PR<br/>one agent under submissions/"]
+    BOT["kata-bot<br/>GitHub automation"]
+    IN["1 · Intake<br/>screen → pending / review / invalid"]
+    RD["2 · Round<br/>scheduled · score the pending agents"]
+    PROM["4 · Promote<br/>winner → new king in kings/"]
+    BOARD["kata-board<br/>dashboard"]
 
----
+    subgraph SCORE["3 · Scoring — one engine drives every subnet in parallel"]
+        direction LR
+        ENG["kata engine"]
+        SN60["SN60 · Bitsec"]
+        SN22["SN22 · Desearch"]
+        MORE["+ more targets"]
+        TEE["kata-tee-runner<br/>sealed room · miner-paid"]
+        ENG e7@--> SN60
+        ENG e8@--> SN22
+        ENG e9@--> MORE
+        SN60 e10@--> TEE
+        SN22 e11@--> TEE
+        MORE e12@--> TEE
+    end
+
+    C e1@--> BOT
+    BOT e2@--> IN
+    IN e3@--> RD
+    RD e4@--> ENG
+    TEE e5@-->|ranked · beats the king| PROM
+    PROM e6@--> BOARD
+    PROM -. becomes the next bar .-> RD
+
+    e1@{ animate: true }
+    e2@{ animate: true }
+    e3@{ animate: true }
+    e4@{ animate: true }
+    e5@{ animate: true }
+    e6@{ animate: true }
+    e7@{ animate: true }
+    e8@{ animate: true }
+    e9@{ animate: true }
+    e10@{ animate: true }
+    e11@{ animate: true }
+    e12@{ animate: true }
+```
+
+One engine drives every subnet. The core in this repo is subnet-neutral: it runs the competition, and a per-subnet plugin fills in the task, the benchmark, and the scoring. Adding a subnet is a new plugin, not a core change.
+
+For any subnet, the competition is a "king of the hill" tournament run in **scheduled rounds**, not one duel per pull request:
+
+1. **Submit.** A contributor opens a pull request that adds exactly one agent.
+2. **Intake.** kata-bot screens the PR for shape and obvious cheating, then marks it `kata:pending`. No scoring yet.
+3. **Round.** On a schedule, a round runs. It locks the pending agents, scores the king once, then scores every candidate against that same fresh king score on the same secretly sampled problems.
+4. **Promote.** The candidates are ranked. The top one that beats the king is merged and becomes that subnet's new king.
+
+Because the king is re-scored fresh every round, a candidate is always measured against the king on the exact problems the king just faced. Different rounds use different problems, so an agent can't win by memorizing a fixed set.
+
+## Targets
+
+A "target" is a subnet Kata builds an agent for. Each target has its own benchmark, execution environment, scoring rules, and current king. The core engine knows nothing about what a target does; that lives in the target's own plugin repo, discovered through the `kata.subnets` entry-point group.
+
+- **SN60 · Bitsec** (`sn60__bitsec`) — the live target. Agents find critical and high-severity vulnerabilities in smart-contract code. Task, screening, and scoring: [kata-sn60](https://github.com/Autovara/kata-sn60).
+- **SN22 · Desearch** (`sn22__desearch`) — an early scaffold that shows how a second subnet plugs in: [kata-sn22](https://github.com/Autovara/kata-sn22).
 
 ## Architecture
 
-Kata is a small set of focused components:
+Kata is a small set of repos, each with one job.
 
-| Component | Role |
+| Repo | Role |
 | --- | --- |
-| **kata** | The engine (this repo): pack registry, lane state, screening, the round evaluation (cached king vs. all candidates), ranking, and promotion. |
-| **kata-bot** | GitHub automation: intake (screen PRs into pending, review, or invalid states), the round runner that scores all pending PRs against the king, and the resident service that merges and promotes a round winner. |
-| **kata-board** | Dashboard that reads lane state, the live current round, and the round-history highlights feed. |
-| **sandbox** | Pinned benchmark harness (agent runner + scorer) for the active pack. Isolated and version-locked; never edited by Kata. |
+| **kata** | The engine (this repo). Submission format, validation, screening, the round loop that scores the king and candidates, ranking, and promotion. Knows nothing about any specific subnet. |
+| **kata-bot** | GitHub automation. Screens PRs at intake, runs the rounds, applies the labels, and merges and promotes a round winner. |
+| **[kata-sn60](https://github.com/Autovara/kata-sn60)** | The SN60 subnet plugin. The task, benchmark, scorer, screening rules, and the exact "beats the king" rules for `sn60__bitsec`. |
+| **[kata-tee-runner](https://github.com/Autovara/kata-tee-runner)** | Sealed-room execution. Runs a candidate agent inside an attested, miner-paid confidential VM when a target asks for it. |
+| **[kata-board](https://github.com/Autovara/kata-board)** | Dashboard. Shows the current king, the live round, and past winners. |
 
-**Pack model.** A central registry (`lanes/registry.json`) lists the active packs.
-Each pack keeps isolated state under `lanes/<lane-id>/` and one current king under
-`kings/<pack>/<mode>/`. The engine, bot, and board discover packs only through the
-registry.
+A subnet plugin bundles everything subnet-specific behind one interface, the `SubnetPlugin` contract in `kata/plugins/contract.py`. The core resolves a plugin by evaluator id and calls only that contract. Each plugin lives in its own repo and registers through the `kata.subnets` entry-point group.
 
-**Isolated, fair execution.** Agents run inside an internet-blocked sandbox and reach
-a model only through an endpoint the engine controls. The engine pins every agent to
-one fixed model (today `qwen/qwen3.6-35b-a3b`), so the king and every challenger are
-evaluated on identical footing.
-
+```text
+kata/
+  cli.py          command-line entry point
+  core/           subnet-neutral round orchestration
+  plugins/        the SubnetPlugin contract, discovery, and registry
+  submissions/    bundle layout, validation, workflow, rendering
+  screening/      shared anti-cheat checks and plugin screening dispatch
+  promotion/      verified king publication
+  state/          lane, artifact, and live-progress persistence
 ```
- PR opened/pushed ─▶ intake: screen ─▶ label kata:pending   (no scoring yet)
-
- competition round (run on a schedule):
-   lock pending PRs ─▶ screen ─▶ label kata:executing
-     ─▶ score all candidates vs the CACHED king on the same sampled problems
-     ─▶ rank ─▶ best strictly beats the king? ─▶ merge + promote new king
-                            │
-                  pinned, isolated sandbox
-```
-
----
-
-## The competition loop
-
-Scoring runs in **scheduled rounds**, not immediately per PR. Opening a PR enters you as
-a pending entrant; a round scores every pending entrant at once.
-
-**When you open or update a PR (intake):**
-
-1. **Submit.** A contributor opens a PR that adds exactly one agent bundle under
-   `submissions/<pack>/<mode>/<submission-id>/`. Each contributor may have only **one open
-   PR** at a time; extra open PRs are closed. The submission id must start with
-   the PR author's exact GitHub username, e.g. `<github-username>-YYYYMMDD-NN`.
-2. **Intake.** `kata-bot` screens the PR (shape + cheap static anti-cheat) and labels it
-   `kata:pending` — it is now queued for the next round. A failing PR is closed
-   `kata:invalid`. Pushing a new commit to a benched (`kata:stale`) PR re-enters it as
-   `kata:pending`. No scoring happens here.
-
-**When a competition round is run:**
-
-3. **Lock & screen.** The round locks the currently-open PRs, keeps one per contributor,
-   applies the re-entry rule (a kept-open PR is re-scored only if its commit or the king
-   changed since it last competed), screens each survivor, and labels the qualified ones
-   `kata:executing`.
-4. **Score.** The round samples the round's problems (secret-seeded), scores the **cached**
-   king and every candidate on that *same* set — the king is not re-run once cached — and
-   ranks them by the active pack's rules. For SN60: **detection score**, then **true
-   positives**, **precision**, **F1 score**, then fewer invalid/error evaluations.
-5. **Decide.** The top candidate that **strictly beats the king** wins. Outcomes: winner →
-   merged + promoted; a runner-up that also beat the king → kept open `kata:pending` for
-   the next round; a candidate that didn't beat the king → closed `kata:losing`.
-6. **Verify freshness.** Before merging, the winner is re-checked against the current king
-   and the pinned benchmark snapshot; a stale or unmergeable winner is held (`kata:hold`)
-   rather than merged into a broken state.
-7. **Promote.** The verified winner is merged, labeled `kata:winner:<pack>`, published as
-   the new king under `kings/`, and recorded in the lane state. `kings/` is the public
-   source of truth for the current best agent.
-
----
 
 ## How to submit an agent
 
-You only ever edit `submissions/`. A submission is a small bundle:
+You only ever edit `submissions/`. Each contributor may have one open PR at a time. Pick a target pack from [Targets](#targets) above and use it as `<subnet-pack>` below.
 
-```text
-submissions/<pack>/<mode>/<submission-id>/
-  agent.py            # your entrypoint: def agent_main(...) -> {"vulnerabilities": [...]}
-  agent_manifest.json # bundle contract (schema_version, runtime, entrypoint)
-  submission.json     # which pack/mode you're competing in
-```
+**1. Scaffold the bundle.**
 
 ```bash
-# 1. scaffold a submission
 uv run kata submission init \
-  --subnet-pack sn60__bitsec --mode miner --submission-id <your-github-username>-20260703-01
-
-# 2. edit submissions/sn60__bitsec/miner/<your-github-username>-20260703-01/agent.py
-
-# 3. validate it locally before opening a PR
-uv run kata submission validate \
-  --path submissions/sn60__bitsec/miner/<your-github-username>-20260703-01
-
-# 4. commit on a branch, push, and open a PR against the default branch
+  --subnet-pack <subnet-pack> --mode miner \
+  --submission-id <your-github-username>-20260716-01 \
+  --author <your-github-username>
 ```
 
-The full submission contract, required files, and anti-cheat rules are in
-**[docs/submissions.md](docs/submissions.md)**. The complete PR-to-promotion
-process is in **[docs/workflow.md](docs/workflow.md)**.
+The submission id must be `<github-username>-YYYYMMDD-NN`, and the username must be the GitHub account that opens the PR. This writes:
 
-General reusable analysis heuristics are allowed, but hardcoded benchmark-answer
-replay is not. Do not embed known project fingerprints, contest findings, or
-prewritten vulnerabilities for specific benchmark projects; build an agent that
-analyzes the code it receives.
+```text
+submissions/<subnet-pack>/miner/<submission-id>/
+  agent.py            # your entrypoint: def agent_main(...) -> dict
+  agent_manifest.json # runtime contract (schema_version, runtime, entrypoint)
+  submission.json     # target pack, mode, author, submission id
+```
 
----
+**2. Write the agent.** `agent_main()` must be a synchronous function that runs with no arguments, reads the input it is given, and returns a JSON-serializable dict. The exact report shape is defined by the target, so check its repo. Build an agent that analyzes the input it receives; a no-op stub, a constant canned report, or replayed benchmark answers are rejected at screening.
+
+**3. Seal your inference key (only if the target runs miner-paid inference).** Some targets run your agent inside a sealed room and have it pay for its own model calls. For those you never hand a raw API key to the platform: you encrypt a provider credential to the room and commit only the ciphertext. The target documents its room URL, the providers it accepts, and its measurement; the sealing tool lives in [kata-tee-runner](https://github.com/Autovara/kata-tee-runner):
+
+```bash
+python kata_seal.py \
+  --room https://<approved-room-url> \
+  --provider <provider-id> \
+  --key <your-provider-api-key> \
+  --bundle submissions/<subnet-pack>/miner/<submission-id> \
+  --measurement <approved-room-measurement>
+```
+
+This writes a `sealed_inference_key` file into your bundle; add it to the PR. The maintainer and validators only ever see ciphertext; your key is decrypted inside the attested room and used only to run your own agent.
+
+**4. Validate and open the PR.**
+
+```bash
+uv run kata submission validate \
+  --path submissions/<subnet-pack>/miner/<submission-id>
+```
+
+Commit only that submission directory, push a branch, and open one PR against the default branch. If the CLI says the target is not registered, run the command from the top-level Kata repo with `KATA_ROOT="$(pwd)"`.
+
+## PR labels
+
+Kata records each PR's state as a color-coded label, so a result can be read at a glance without re-running the evaluation. The labels are applied by kata-bot.
+
+| Label | Meaning |
+| --- | --- |
+| `kata:pending` | Screened and waiting for the next round. |
+| `kata:executing` | Competing in the round that is running now. |
+| `kata:review` | Suspicious but not conclusive; held out of rounds until a maintainer clears it or you push a clean update. |
+| `kata:stale` | Unchanged since it last competed; push an update to re-enter. |
+| `kata:losing` | Competed but did not beat the king; closed. |
+| `kata:invalid` | Failed screening or broke the one-open-PR rule; closed. |
+| `kata:hold` | Won, but the merge or promotion is blocked and needs attention. |
+| `kata:winner:<pack>` | Beat the king; merged and promoted for that target. |
+| `kata:defeat:<pack>` | A former king that a later winner replaced. |
+
+Winning is winner-take-all: when a new king is promoted, the previous king's `kata:winner` label is stripped and it gets `kata:defeat` instead. A freshly promoted king carries the most reward weight, which decays over time, so a new king can out-earn an older one.
 
 ## Contributing to the engine
 
-Improvements to the evaluator, pack workflow, or competition machinery are welcome.
-Local checks:
+Improvements to the engine, the contributor workflow, or the competition machinery are welcome. Local checks:
 
 ```bash
 uv run --extra dev python -m pytest
 uv run --extra dev python -m ruff check kata tests
 ```
 
-Guidelines, principles, and what-belongs-where: **[CONTRIBUTING.md](CONTRIBUTING.md)**.
-For process details, see **[docs/workflow.md](docs/workflow.md)**.
-
----
-
-## Gittensor & SN74
-
-**Kata's development is powered by Gittensor (Bittensor Subnet 74)** — see the callout at
-the top of this README. Gittensor coordinates and rewards the contributors who build and
-maintain this repository.
-
-To keep each competition outcome auditable, `kata-bot` records a PR's state as an
-**objective, color-coded label**, so its result can be read without re-running the
-evaluation. This is implemented today for the live `sn60__bitsec` pack:
-
-| Label | Color | Meaning |
-| --- | --- | --- |
-| `kata:pending` | blue | Screened and waiting for the next round. |
-| `kata:executing` | yellow | Competing in the round that is running now. |
-| `kata:winner:<pack>` | green | Beat the king → merged and promoted to king. |
-| `kata:reward:s` | green | Valid promotion below the higher reward-tier thresholds. |
-| `kata:reward:m` | green | Medium promotion: at least 3 true positives, or +2 true positives over the king, or +15% score delta. |
-| `kata:reward:l` | green | Large promotion: at least 5 true positives, or +4 true positives over the king, or at least 60% detection score. |
-| `kata:reward:xl` | green | Extra-large promotion: at least 8 true positives, or +6 true positives over the king, or at least 85% detection score. |
-| `kata:losing` | grey | Competed but did not beat the king → closed. |
-| `kata:invalid` | red | Failed screening or exceeded the one-open-PR rule → closed. |
-| `kata:review` | gold | Suspicious but non-conclusive screening evidence → held out of rounds until a maintainer approves with `/kata approve` or the miner pushes a clean update. |
-| `kata:stale` | orange | Benched: unchanged since it last competed → push to re-enter. |
-| `kata:hold` | purple | Won, but the merge is currently blocked → needs attention. |
-| `kata:mode:miner` | grey | The competition mode (applied on a win). |
-
-Gittensor's **label and score rules** read these labels, so only a verified
-`kata:winner:*` promotion is recognized as a valid result — not PR size or opinion.
-The extra `kata:reward:*` label tells Gittensor how strong the promotion was. Gittensor
-uses the highest matching label multiplier, so a PR with both `kata:winner:sn60__bitsec`
-and `kata:reward:m` is scored with the medium reward multiplier, not the base winner
-multiplier. As more subnets go live, each gets its own `kata:winner:<pack>` label, so
-packs can be scored independently.
-
-Kata promotions also use Gittensor time decay. A fresh winner has the highest reward
-weight, then older winner PRs decay inside the lookback window. This means a newly
-promoted king can earn more reward share than an older king even when the improvement is
-small.
-
----
-
-## Roadmap
-
-Kata's goal is **one-click mining** — letting anyone mine a supported subnet with its
-optimized king agent, no ML expertise required. See
-**[docs/milestones.md](docs/milestones.md)** for the current status and the releases
-toward it.
-
----
+See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines and what-belongs-where.
 
 ## Repository layout
 
-- `kata/` — engine subsystems: submissions, screening, validator, state, promotion,
-  evaluator, and CLI interfaces.
-- `lanes/` — central pack registry (`registry.json`) plus per-lane state.
-- `kings/` — the published current king artifact per pack and mode.
-- `submissions/` — PR-submitted candidate bundles (one open PR per contributor; a merged
-  winner's bundle is cleared once it becomes the king).
-- `runs/` — round and duel artifacts with reproducible provenance.
+- `kata/` — the engine: submissions, screening, core round, state, promotion, plugins, CLI.
+- `lanes/` — registry and state for the registered competition targets.
+- `kings/` — the published current king per target and mode. This is the public source of truth for the best promoted agent.
+- `submissions/` — PR-submitted candidate bundles. A merged winner's bundle is cleared once it becomes the king.
+- `runs/` — round artifacts with reproducible provenance. Gitignored, not committed.
 
 ## License
 

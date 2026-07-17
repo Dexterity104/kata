@@ -1,6 +1,6 @@
 [project]
 name = "kata"
-version = "0.1.0"
+version = "0.2.0"
 description = "Objective coding-agent competition for repo-specific Gittensor repos."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -17,9 +17,12 @@ dev = [
 ]
 
 [project.scripts]
-kata = "kata.interfaces.cli:main"
-kata-sn60-model-relay = "kata.validator_system.model_relay:main"
+kata = "kata.cli:main"
 
+# Subnet plugins are discovered via the ``kata.subnets`` entry-point group: each subnet package
+# (its own repo, e.g. kata-sn60, kata-sn22) declares one entry pointing at its SubnetPlugin
+# singleton, and the core loads every installed one with no code change. See
+# kata/plugins/discovery.py. kata itself declares no subnet.
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"

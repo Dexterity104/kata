@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from kata.plugins.discovery import plugin_for_evaluator
 from kata.screening.models import ScreeningFinding
 from kata.screening.python_ast import (
     python_source_similarity,
@@ -23,14 +24,14 @@ def screen_current_king_copycat(
     *,
     submission_root: Path,
     bundle_files: dict[str, str],
-    repo_pack: str | None,
+    subnet_pack: str | None,
     mode: str,
     public_root: str | None = None,
 ) -> tuple[list[ScreeningFinding], list[ScreeningFinding], int]:
     """Return exact-copy rejects, near-copy reviews, and score contribution."""
-    if not repo_pack:
+    if not subnet_pack:
         return [], [], 0
-    lane_id = resolve_lane_id(repo_pack, mode, public_root=public_root)
+    lane_id = resolve_lane_id(subnet_pack, mode, public_root=public_root)
     if lane_id is None:
         return [], [], 0
     reject_findings: list[ScreeningFinding] = []
@@ -48,7 +49,7 @@ def screen_current_king_copycat(
     king_agent_path = (
         resolve_public_king_root(
             public_root=public_root,
-            repo_pack=repo_pack,
+            subnet_pack=subnet_pack,
             mode=mode,
         )
         / AGENT_ENTRY_FILENAME
@@ -90,6 +91,26 @@ def screen_current_king_copycat(
     return reject_findings, review_findings, 0
 
 
+def _lane_bundle_hasher(lane_id: str, *, public_root: str | None = None):
+    """The lane plugin's bundle hasher (``plugin.hash_bundle``), or the generic one.
+
+    The king's recorded hash is produced by ``plugin.hash_bundle``; a subnet may
+    override it (SN60 does), so the exact-copy comparison must hash the candidate
+    with the same hasher or an identical bundle clone would never match.
+    """
+    try:
+        registry = load_pack_registry(public_root=public_root)
+    except Exception:  # noqa: BLE001 - a missing/corrupt registry falls back to generic
+        return hash_submission_bundle
+    for pack in registry.packs:
+        if pack.lane_id == lane_id:
+            plugin = plugin_for_evaluator(pack.evaluator_id)
+            if plugin is not None:
+                return plugin.hash_bundle
+            break
+    return hash_submission_bundle
+
+
 def screen_exact_bundle_copy(
     *,
     lane_id: str,
@@ -101,7 +122,7 @@ def screen_exact_bundle_copy(
     king = load_lane_king_state(lane_id, public_root=public_root)
     if king.current_king_artifact_hash is None:
         return None
-    candidate_hash = hash_submission_bundle(submission_root)
+    candidate_hash = _lane_bundle_hasher(lane_id, public_root=public_root)(submission_root)
     if candidate_hash != king.current_king_artifact_hash:
         return None
     return ScreeningFinding(
@@ -115,13 +136,13 @@ def screen_exact_bundle_copy(
 
 
 def resolve_lane_id(
-    repo_pack: str,
+    subnet_pack: str,
     mode: str,
     *,
     public_root: str | None = None,
 ) -> str | None:
     registry = load_pack_registry(public_root=public_root)
     for entry in registry.packs:
-        if entry.repo_pack == repo_pack and entry.mode == mode:
+        if entry.subnet_pack == subnet_pack and entry.mode == mode:
             return entry.lane_id
     return None

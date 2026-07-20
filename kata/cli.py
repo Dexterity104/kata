@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 from collections.abc import Sequence
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
 from kata.promotion import bootstrap_lane_king, find_evaluator_pack_entry
@@ -21,19 +22,20 @@ from kata.submissions.constants import SUPPORTED_SUBMISSION_MODES
 from kata.submissions.layout import read_changed_paths_file
 from kata.submissions.rendering import (
     render_pull_request_inspection,
-    render_submission_decision,
     render_submission_json,
     render_submission_validation,
-    render_submission_verification,
 )
 from kata.submissions.workflow import (
-    decide_submission_action,
     init_submission,
     inspect_pull_request,
     promote_submission_result,
     validate_submission,
-    verify_submission_result,
 )
+
+try:
+    _KATA_VERSION = version("kata")
+except PackageNotFoundError:  # not installed (e.g. running from a source checkout)
+    _KATA_VERSION = "0+unknown"
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -41,13 +43,13 @@ def build_parser() -> argparse.ArgumentParser:
         prog="kata",
         description="Initialize and evaluate subnet-pack coding-agent competition lanes.",
     )
-    parser.add_argument("--version", action="version", version="kata 0.1.0")
+    parser.add_argument("--version", action="version", version=f"kata {_KATA_VERSION}")
 
     subparsers = parser.add_subparsers(dest="command", required=True)
     _add_king_parser(subparsers)
     _add_lane_parsers(subparsers)
     _add_submission_parsers(subparsers)
-    _add_round_parser(subparsers)
+    _add_challenge_parser(subparsers)
     # Subnet plugins contribute their own subcommands (e.g. SN60's `sn60-baseline`).
     from kata.plugins.discovery import load_builtin_plugins
     from kata.plugins.registry import all_plugins
@@ -124,13 +126,13 @@ def _add_lane_parsers(subparsers) -> None:
     lane_init.add_argument("--lane-id", required=True, help="Lane id, e.g. sn60__bitsec.")
     lane_init.add_argument(
         "--subnet-pack",
-        dest="repo_pack",
+        dest="subnet_pack",
         default=None,
         help="Subnet pack id. Defaults to lane id.",
     )
     lane_init.add_argument(
         "--repo-pack",
-        dest="repo_pack",
+        dest="subnet_pack",
         default=None,
         help="Deprecated alias for --subnet-pack.",
     )
@@ -202,12 +204,12 @@ def _add_submission_parsers(subparsers) -> None:
     submission_pack = submission_init.add_mutually_exclusive_group(required=True)
     submission_pack.add_argument(
         "--subnet-pack",
-        dest="repo_pack",
+        dest="subnet_pack",
         help="Target subnet pack id.",
     )
     submission_pack.add_argument(
         "--repo-pack",
-        dest="repo_pack",
+        dest="subnet_pack",
         help="Deprecated alias for --subnet-pack.",
     )
     submission_init.add_argument(
@@ -294,144 +296,66 @@ def _add_submission_parsers(subparsers) -> None:
     )
     submission_inspect.set_defaults(handler=handle_submission_inspect)
 
-    submission_evaluate = submission_subparsers.add_parser(
-        "evaluate",
-        help="Run a validated submission against the current lane king.",
-    )
-    submission_evaluate.add_argument(
-        "--path",
-        required=True,
-        help="Path to submissions/<subnet-pack>/<mode>/<submission-id>.",
-    )
-    submission_evaluate.add_argument(
-        "--output-root",
-        default=None,
-        help="Optional base directory for run artifacts. Defaults to ./runs.",
-    )
-    # Each subnet plugin contributes its own evaluate arguments (e.g. SN60's --sn60-* flags).
-    from kata.plugins.discovery import load_builtin_plugins
-    from kata.plugins.registry import all_plugins
 
-    load_builtin_plugins()
-    for plugin in all_plugins():
-        plugin.add_evaluate_arguments(submission_evaluate)
-    submission_evaluate.add_argument(
-        "--json",
-        action="store_true",
-        help="Emit machine-readable JSON with the challenge summary path.",
-    )
-    submission_evaluate.set_defaults(handler=handle_submission_evaluate)
-
-    submission_verify = submission_subparsers.add_parser(
-        "verify",
-        help="Check whether a submission result is still current and auto-mergeable.",
-    )
-    submission_verify.add_argument(
-        "--path",
-        required=True,
-        help="Path to submissions/<subnet-pack>/<mode>/<submission-id>.",
-    )
-    submission_verify.add_argument(
-        "--challenge-run",
-        required=True,
-        help="Path to the challenge_summary.json generated for this submission.",
-    )
-    submission_verify.add_argument(
-        "--json",
-        action="store_true",
-        help="Emit machine-readable JSON instead of text.",
-    )
-    submission_verify.set_defaults(handler=handle_submission_verify)
-
-    submission_decide = submission_subparsers.add_parser(
-        "decide",
-        help="Decide whether a submission PR should be closed, rerun, or auto-merged.",
-    )
-    submission_decide.add_argument(
-        "--path",
-        required=True,
-        help="Path to submissions/<subnet-pack>/<mode>/<submission-id>.",
-    )
-    submission_decide.add_argument(
-        "--challenge-run",
-        required=True,
-        help="Path to the challenge_summary.json generated for this submission.",
-    )
-    submission_decide.add_argument(
-        "--json",
-        action="store_true",
-        help="Emit machine-readable JSON instead of text.",
-    )
-    submission_decide.set_defaults(handler=handle_submission_decide)
-
-
-def _add_round_parser(subparsers) -> None:
-    round_cmd = subparsers.add_parser(
-        "round",
+def _add_challenge_parser(subparsers) -> None:
+    challenge_cmd = subparsers.add_parser(
+        "challenge",
         help="Score the king against several candidates on the same projects and rank them.",
     )
-    round_cmd.add_argument(
+    challenge_cmd.add_argument(
         "--evaluator",
         required=True,
-        help="Subnet evaluator id whose plugin runs the round.",
+        help="Subnet evaluator id whose plugin runs the challenge.",
     )
-    round_cmd.add_argument(
+    challenge_cmd.add_argument(
         "--king-path",
         required=True,
         help="Path to the current lane king artifact.",
     )
-    round_cmd.add_argument(
+    challenge_cmd.add_argument(
         "--candidate",
         action="append",
         required=True,
         metavar="ID=PATH",
         help="A competing candidate as '<submission-id>=<artifact-path>'. Repeat per entrant.",
     )
-    round_cmd.add_argument(
-        "--round-cache-path",
+    challenge_cmd.add_argument(
+        "--challenge-cache-path",
         default=None,
-        help="Optional evaluator-owned cache path for this round.",
+        help="Optional evaluator-owned cache path for this challenge.",
     )
-    round_cmd.add_argument(
-        "--candidate-only",
-        action="store_true",
-        help=(
-            "Recovery mode: score candidates against each other only and skip "
-            "evaluating the current king."
-        ),
-    )
-    round_cmd.add_argument(
+    challenge_cmd.add_argument(
         "--output-root",
         default=None,
-        help="Optional base directory for round artifacts. Defaults to ./runs.",
+        help="Optional base directory for challenge artifacts. Defaults to ./runs.",
     )
-    round_cmd.add_argument(
-        "--round-progress-path",
+    challenge_cmd.add_argument(
+        "--challenge-progress-path",
         default=None,
         help="Optional path to publish a live per-candidate progress snapshot for the dashboard.",
     )
-    round_cmd.add_argument(
-        "--round-config-json",
+    challenge_cmd.add_argument(
+        "--challenge-config-json",
         default=None,
         help=(
-            "Optional JSON object merged into the selected evaluator's round configuration. "
+            "Optional JSON object merged into the selected evaluator's challenge configuration. "
             "Used by multi-lane operators to keep plugin settings lane-scoped."
         ),
     )
-    round_cmd.add_argument(
+    challenge_cmd.add_argument(
         "--json",
         action="store_true",
         help="Emit machine-readable JSON instead of text.",
     )
-    # Each registered subnet plugin contributes its own namespaced round arguments
-    # (e.g. SN60's --sn60-* flags); the core round handler stays subnet-blind.
+    # Each registered subnet plugin contributes its own namespaced challenge arguments
+    # (e.g. SN60's --sn60-* flags); the core challenge handler stays subnet-blind.
     from kata.plugins.discovery import load_builtin_plugins
     from kata.plugins.registry import all_plugins
 
     load_builtin_plugins()
     for plugin in all_plugins():
-        plugin.add_round_arguments(round_cmd)
-    round_cmd.set_defaults(handler=handle_round)
+        plugin.add_challenge_arguments(challenge_cmd)
+    challenge_cmd.set_defaults(handler=handle_challenge)
 
 
 def handle_king_promote(args: argparse.Namespace) -> int:
@@ -500,7 +424,7 @@ def handle_king_bootstrap(args: argparse.Namespace) -> int:
 
 def handle_submission_init(args: argparse.Namespace) -> int:
     submission_dir = init_submission(
-        repo_pack=args.repo_pack,
+        subnet_pack=args.subnet_pack,
         mode=args.mode,
         submission_id=args.submission_id,
         output_root=args.output_root,
@@ -532,73 +456,42 @@ def handle_submission_inspect(args: argparse.Namespace) -> int:
     return 0 if result.action == "evaluate" else 2
 
 
-def handle_submission_evaluate(args: argparse.Namespace) -> int:
-    from kata.submissions.workflow import plugin_for_submission
-
-    validation = validate_submission(args.path)
-    if not validation.is_valid or validation.metadata is None:
-        raise SystemExit(
-            "Submission is invalid. Run `kata submission validate` first. "
-            + "; ".join(validation.reasons or ["unknown validation failure"])
-        )
-    plugin = plugin_for_submission(validation.metadata)
-    if plugin is None:
-        raise SystemExit(
-            "No subnet plugin is registered for lane "
-            f"`{validation.metadata.repo_pack}/{validation.metadata.mode}`."
-        )
-    return plugin.evaluate_from_cli(args)
-
-
-def handle_submission_verify(args: argparse.Namespace) -> int:
-    result = verify_submission_result(args.path, args.challenge_run)
-    print(render_submission_json(result) if args.json else render_submission_verification(result))
-    return 0 if result.auto_merge_ready else 2
-
-
-def handle_submission_decide(args: argparse.Namespace) -> int:
-    result = decide_submission_action(args.path, args.challenge_run)
-    print(render_submission_json(result) if args.json else render_submission_decision(result))
-    return 0 if result.action == "merge" else 2
-
-
-def parse_round_candidate(spec: str) -> tuple[str, str]:
+def parse_challenge_candidate(spec: str) -> tuple[str, str]:
     submission_id, separator, artifact_path = spec.partition("=")
     if not separator or not submission_id.strip() or not artifact_path.strip():
         raise SystemExit(f"--candidate must be '<submission-id>=<path>', got: {spec!r}")
     return submission_id.strip(), artifact_path.strip()
 
 
-def handle_round(args: argparse.Namespace) -> int:
+def handle_challenge(args: argparse.Namespace) -> int:
     from kata.plugins.discovery import plugin_for_evaluator
 
-    candidates = [parse_round_candidate(spec) for spec in args.candidate]
+    candidates = [parse_challenge_candidate(spec) for spec in args.candidate]
     plugin = plugin_for_evaluator(args.evaluator)
     if plugin is None:
         raise SystemExit(f"No subnet plugin is registered for evaluator '{args.evaluator}'.")
-    config = plugin.build_round_config(args)
-    if args.round_cache_path:
-        config["round_cache_path"] = str(Path(args.round_cache_path).expanduser().resolve())
-    if args.round_config_json:
+    config = plugin.build_challenge_config(args)
+    if args.challenge_cache_path:
+        config["challenge_cache_path"] = str(Path(args.challenge_cache_path).expanduser().resolve())
+    if args.challenge_config_json:
         try:
-            overrides = json.loads(args.round_config_json)
+            overrides = json.loads(args.challenge_config_json)
         except json.JSONDecodeError as exc:
-            raise SystemExit(f"--round-config-json must be valid JSON: {exc}") from exc
+            raise SystemExit(f"--challenge-config-json must be valid JSON: {exc}") from exc
         if not isinstance(overrides, dict):
-            raise SystemExit("--round-config-json must be a JSON object")
+            raise SystemExit("--challenge-config-json must be a JSON object")
         config.update(overrides)
-    result = plugin.run_round(
+    result = plugin.run_challenge(
         king_agent_path=args.king_path,
         candidates=candidates,
         config=config,
         output_root=args.output_root or "runs",
-        score_king=not args.candidate_only,
-        progress_path=args.round_progress_path,
+        progress_path=args.challenge_progress_path,
     )
     if args.json:
-        print_json(plugin.round_result_json(result))
+        print_json(plugin.challenge_result_json(result))
     else:
-        print(plugin.render_round_text(result))
+        print(plugin.render_challenge_text(result))
     return 0
 
 
@@ -612,7 +505,7 @@ def handle_lane_init(args: argparse.Namespace) -> int:
     metadata = EvaluatorLaneMetadata(
         schema_version=LANE_METADATA_SCHEMA_VERSION,
         lane_id=args.lane_id,
-        repo_pack=args.repo_pack or args.lane_id,
+        subnet_pack=args.subnet_pack or args.lane_id,
         mode=args.mode,
         evaluator_id=args.evaluator_id,
         evaluator_policy_version=args.policy_version,
@@ -639,8 +532,7 @@ def handle_lane_list(args: argparse.Namespace) -> int:
                 "packs": [
                     {
                         "lane_id": pack.lane_id,
-                        "subnet_pack": pack.repo_pack,
-                        "repo_pack": pack.repo_pack,
+                        "subnet_pack": pack.subnet_pack,
                         "mode": pack.mode,
                         "evaluator_id": pack.evaluator_id,
                         "active": pack.active,
@@ -684,8 +576,6 @@ def collect_changed_paths(
 
 
 def print_json(payload: dict[str, object]) -> None:
-    import json
-
     print(json.dumps(payload, indent=2))
 
 

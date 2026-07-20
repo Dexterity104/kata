@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import json
+import os
+import shutil
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -50,7 +53,7 @@ class LaneBootstrapResult:
 
 
 def find_evaluator_pack_entry(
-    repo_pack: str,
+    subnet_pack: str,
     mode: str,
     *,
     public_root: str | None = None,
@@ -60,21 +63,22 @@ def find_evaluator_pack_entry(
     # reason.
     registry = load_pack_registry(public_root=public_root)
     for pack in registry.packs:
-        if pack.repo_pack == repo_pack and pack.mode == mode:
+        if pack.subnet_pack == subnet_pack and pack.mode == mode:
             return pack
     return None
 
 
 def validate_submission_lane(
-    repo_pack: str,
+    subnet_pack: str,
     mode: str,
     *,
     public_root: str | None = None,
 ) -> list[str]:
-    entry = find_evaluator_pack_entry(repo_pack, mode, public_root=public_root)
+    entry = find_evaluator_pack_entry(subnet_pack, mode, public_root=public_root)
     if entry is None:
         return [
-            f"No evaluator-backed lane is registered in the pack registry for `{repo_pack}/{mode}`."
+            "No evaluator-backed lane is registered in the pack registry for "
+            f"`{subnet_pack}/{mode}`."
         ]
     if not entry.active:
         return [f"Evaluator-backed lane is not active in the pack registry: {entry.lane_id}"]
@@ -84,31 +88,39 @@ def validate_submission_lane(
 def resolve_lane_king_hash(
     lane_id: str,
     *,
-    repo_pack: str,
+    subnet_pack: str,
     mode: str,
     public_root: str | None = None,
+    artifact_hasher: Callable[[Path], str] = hash_submission_bundle,
 ) -> str | None:
-    """Resolve the current king artifact hash for a registry-backed lane."""
+    """Resolve the current king artifact hash for a registry-backed lane.
+
+    ``artifact_hasher`` must be the LANE's bundle hasher (``plugin.hash_bundle``) so
+    the fallback branch matches the hash the king was published with; the generic
+    default only applies when no plugin is available.
+    """
     if lane_king_state_path(lane_id, public_root=public_root).exists():
         king = load_lane_king_state(lane_id, public_root=public_root)
         if king.current_king_artifact_hash:
             return king.current_king_artifact_hash
-    king_root = resolve_public_king_root(public_root=public_root, repo_pack=repo_pack, mode=mode)
+    king_root = resolve_public_king_root(
+        public_root=public_root, subnet_pack=subnet_pack, mode=mode
+    )
     if (king_root / SUBMISSION_AGENT_FILENAME).exists():
-        return hash_submission_bundle(king_root)
+        return artifact_hasher(king_root)
     return None
 
 
 def resolve_lane_king_artifact(metadata: SubmissionMetadata) -> tuple[str, str]:
     """Resolve (lane_id, king_artifact_path) for a lane duel from the pack registry."""
-    entry = find_evaluator_pack_entry(metadata.repo_pack, metadata.mode)
+    entry = find_evaluator_pack_entry(metadata.subnet_pack, metadata.mode)
     if entry is None:
         raise ValueError(
-            f"No evaluator-backed lane is registered for `{metadata.repo_pack}/{metadata.mode}`."
+            f"No evaluator-backed lane is registered for `{metadata.subnet_pack}/{metadata.mode}`."
         )
     king_root = resolve_public_king_root(
         public_root=None,
-        repo_pack=metadata.repo_pack,
+        subnet_pack=metadata.subnet_pack,
         mode=metadata.mode,
     )
     if not (king_root / SUBMISSION_AGENT_FILENAME).exists():
@@ -160,17 +172,17 @@ def _publish_baseline_public_current(
     payload = {
         "schema_version": 1,
         "updated_at": king.updated_at,
-        "active_pack": entry.repo_pack,
+        "active_pack": entry.subnet_pack,
         "active_mode": entry.mode,
         "current_king": {
             "author": None,
             "submission_id": king.current_king_submission_id,
             "source_pull_request": None,
-            "path": f"kings/{entry.repo_pack}/{entry.mode}",
+            "path": f"kings/{entry.subnet_pack}/{entry.mode}",
             "artifact_hash": king.current_king_artifact_hash,
             "promoted_at": king.promotion_timestamp,
         },
-        "latest_round": None,
+        "latest_challenge": None,
         "benchmark": benchmark if isinstance(benchmark, dict) else {},
         "dashboard_url": dashboard_url if isinstance(dashboard_url, str) else None,
     }
@@ -225,7 +237,7 @@ def bootstrap_lane_king(
     decision = screen_submission(
         submission_root=root,
         public_root=resolve_kata_root(public_root),
-        repo_pack=entry.repo_pack,
+        subnet_pack=entry.subnet_pack,
         mode=entry.mode,
         check_current_king=False,
     )
@@ -241,7 +253,7 @@ def bootstrap_lane_king(
     source_hash = plugin.hash_bundle(root)
     published = publish_public_king(
         public_root=str(resolve_kata_root(public_root)),
-        repo_pack=entry.repo_pack,
+        subnet_pack=entry.subnet_pack,
         mode=entry.mode,
         submission_id=baseline_id.strip(),
         challenge_run_id=f"baseline:{baseline_id.strip()}",
@@ -282,39 +294,88 @@ def promote_lane_king(
     from kata.plugins.discovery import plugin_for_evaluator
 
     plugin = plugin_for_evaluator(entry.evaluator_id)
+
+    kata_root = str(resolve_kata_root(public_root))
+    king_root = resolve_public_king_root(
+        public_root=kata_root, subnet_pack=verification.subnet_pack, mode=verification.mode
+    )
+    state_path = lane_king_state_path(entry.lane_id, public_root=public_root)
+
+    # Snapshot the current king bundle and lane state so that if publication fails
+    # part-way through, the previous CONSISTENT king is restored rather than leaving a
+    # missing/partial king (or a lane state that points at a different bundle than
+    # kings/) -- either of which freezes the competition.
+    king_backup = None
+    if king_root.exists():
+        king_backup = king_root.parent / f".{king_root.name}.rollback.{os.getpid()}"
+        if king_backup.exists():
+            shutil.rmtree(king_backup, ignore_errors=True)
+        shutil.copytree(king_root, king_backup)
+    state_backup = state_path.read_bytes() if state_path.exists() else None
+
+    try:
+        published = publish_public_king(
+            public_root=kata_root,
+            subnet_pack=verification.subnet_pack,
+            mode=verification.mode,
+            submission_id=verification.submission_id,
+            challenge_run_id=summary.run_id,
+            candidate_artifact_path=verification.submission_path,
+            candidate_artifact_hash=verification.candidate_artifact_hash,
+            # Hash the published king the way the subnet's challenge does, so king_is_current
+            # stays true even for non-normalized submissions.
+            artifact_hasher=plugin.hash_bundle if plugin is not None else hash_submission_bundle,
+        )
+        now = datetime.now(UTC).isoformat()
+        king = LaneKingState(
+            schema_version=KING_STATE_SCHEMA_VERSION,
+            current_king_submission_id=verification.submission_id,
+            current_king_artifact_hash=published.king_artifact_hash,
+            promotion_source_pr=None,
+            promotion_timestamp=now,
+            updated_at=now,
+        )
+        # The king bundle and the lane state that points at it must both land before
+        # anything else; the state records the just-published hash.
+        write_lane_king_state(entry.lane_id, king, public_root=public_root)
+    except BaseException:
+        _restore_public_king(king_root, king_backup)
+        _restore_lane_king_state(state_path, state_backup)
+        raise
+    finally:
+        if king_backup is not None:
+            shutil.rmtree(king_backup, ignore_errors=True)
+
+    # The lane's plugin persists subnet-specific provenance (challenge state +
+    # benchmark snapshot + promotion record); the core stays subnet-blind. This runs
+    # LAST -- only after the throne actually changed hands -- so a failed publish never
+    # leaves a promotion record for a king that never reigned.
     if plugin is not None:
-        # The lane's plugin persists any subnet-specific provenance (e.g. challenge
-        # state + benchmark snapshot + promotion record); the core stays subnet-blind.
         plugin.record_promotion_provenance(
             entry=entry,
             verification=verification,
             summary=summary,
             public_root=public_root,
         )
-    published = publish_public_king(
-        public_root=str(resolve_kata_root(public_root)),
-        repo_pack=verification.repo_pack,
-        mode=verification.mode,
-        submission_id=verification.submission_id,
-        challenge_run_id=summary.run_id,
-        candidate_artifact_path=verification.submission_path,
-        candidate_artifact_hash=verification.candidate_artifact_hash,
-        # Hash the published king the way the subnet's round does, so king_is_current
-        # stays true even for non-normalized submissions.
-        artifact_hasher=plugin.hash_bundle if plugin is not None else hash_submission_bundle,
-    )
-    now = datetime.now(UTC).isoformat()
-    king = LaneKingState(
-        schema_version=KING_STATE_SCHEMA_VERSION,
-        current_king_submission_id=verification.submission_id,
-        current_king_artifact_hash=published.king_artifact_hash,
-        promotion_source_pr=None,
-        promotion_timestamp=now,
-        updated_at=now,
-    )
-    write_lane_king_state(entry.lane_id, king, public_root=public_root)
     return LanePromotionResult(
         lane_id=entry.lane_id,
         king_root=str(published.king_root),
         king=king,
     )
+
+
+def _restore_public_king(king_root: Path, king_backup: Path | None) -> None:
+    """Roll the published king directory back to its pre-promotion snapshot."""
+    if king_root.exists():
+        shutil.rmtree(king_root, ignore_errors=True)
+    if king_backup is not None and king_backup.exists():
+        shutil.copytree(king_backup, king_root)
+
+
+def _restore_lane_king_state(state_path: Path, state_backup: bytes | None) -> None:
+    """Roll the lane king-state file back to its pre-promotion bytes (or absence)."""
+    if state_backup is not None:
+        state_path.parent.mkdir(parents=True, exist_ok=True)
+        state_path.write_bytes(state_backup)
+    elif state_path.exists():
+        state_path.unlink()

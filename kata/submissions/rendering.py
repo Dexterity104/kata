@@ -14,8 +14,8 @@ from kata.submissions.models import (
 def render_submission_validation(result: SubmissionValidationResult) -> str:
     lines: list[str] = []
     lines.append(f"Submission: {result.submission_path}")
-    if result.repo_pack:
-        lines.append(f"Subnet pack: {result.repo_pack}")
+    if result.subnet_pack:
+        lines.append(f"Subnet pack: {result.subnet_pack}")
     if result.mode:
         lines.append(f"Mode: {result.mode}")
     if result.submission_id:
@@ -59,39 +59,6 @@ def render_pull_request_inspection(result: PullRequestInspectionResult) -> str:
     return "\n".join(lines)
 
 
-def render_submission_verification(result: SubmissionVerificationResult) -> str:
-    lines: list[str] = []
-    lines.append(f"Submission: {result.submission_path}")
-    lines.append(f"Challenge summary: {result.challenge_summary_path}")
-    lines.append(f"Subnet pack: {result.repo_pack}")
-    lines.append(f"Mode: {result.mode}")
-    lines.append(f"Submission id: {result.submission_id}")
-    lines.append(
-        "Submission matches challenge: " + ("yes" if result.submission_matches_challenge else "no")
-    )
-    lines.append(f"King is current: {'yes' if result.king_is_current else 'no'}")
-    lines.append(f"Benchmark lane is current: {'yes' if result.benchmark_is_current else 'no'}")
-    lines.append(f"Promotion ready: {'yes' if result.promotion_ready else 'no'}")
-    lines.append(f"Auto-merge ready: {'yes' if result.auto_merge_ready else 'no'}")
-    if result.reasons:
-        lines.append("Reasons:")
-        lines.extend(f"- {reason}" for reason in result.reasons)
-    return "\n".join(lines)
-
-
-def render_submission_decision(result: SubmissionDecisionResult) -> str:
-    lines = [
-        f"Action: {result.action}",
-        f"Submission: {result.submission_path}",
-        f"Challenge summary: {result.challenge_summary_path}",
-        f"Reason: {result.reason}",
-        f"Promotion ready: {'yes' if result.promotion_ready else 'no'}",
-        f"Auto-merge ready: {'yes' if result.auto_merge_ready else 'no'}",
-    ]
-    if result.reasons:
-        lines.append("Reasons:")
-        lines.extend(f"- {reason}" for reason in result.reasons)
-    return "\n".join(lines)
 
 
 def render_submission_json(
@@ -100,12 +67,4 @@ def render_submission_json(
     | PullRequestInspectionResult
     | SubmissionDecisionResult,
 ) -> str:
-    payload = asdict(value)
-    if payload.get("repo_pack") is not None:
-        payload["subnet_pack"] = payload["repo_pack"]
-    metadata = payload.get("metadata")
-    if isinstance(metadata, dict):
-        if metadata.get("repo_pack") is not None:
-            metadata["subnet_pack"] = metadata["repo_pack"]
-        payload["metadata"] = metadata
-    return json.dumps(payload, indent=2) + "\n"
+    return json.dumps(asdict(value), indent=2) + "\n"
